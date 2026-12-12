@@ -61,10 +61,10 @@
 | `timeout` | 선택 사항인 타임아웃(초). 기본값: command/http/mcp_tool은 600, prompt는 30, agent는 60입니다. | `30` |
 | `once` | `true`이면 첫 번째 실행이 성공한 뒤 훅이 제거됩니다(실패/차단/타임아웃된 실행에서는 유지). 스킬 프런트매터에서만 동작하며 설정과 에이전트 프런트매터에서는 무시됩니다 | `true` |
 | `async` | `true`이면 차단하지 않고 백그라운드에서 실행합니다 | `true` |
-| `asyncRewake` | `true`이면 백그라운드에서 실행하고 종료 코드 2일 때 Claude를 깨웁니다. `async`를 포함합니다. | `true` |
+| `asyncRewake` | `true`이면 백그라운드에서 실행하고 종료 코드 2일 때 Claude를 깨웁니다. `async`를 포함합니다. v2.1.333부터 깨우기는 연속 8번 후에 멈추며, `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`으로 이 한도를 바꿀 수 있습니다(changelog). | `true` |
 | `shell` | `"bash"` 또는 `"powershell"`을 받습니다. 기본값은 `"bash"`이며, Git Bash가 설치되지 않은 Windows에서는 `"powershell"`입니다. PowerShell 훅의 종료 코드 2는 v2.1.309부터만 차단하므로, PowerShell 가드 훅에 의존하기 전에 업그레이드하십시오. | `"bash"` |
 | `statusMessage` | 훅이 실행되는 동안 표시할 사용자 정의 스피너 메시지 | `"Formatting…"` |
-| `onFailure` | command 또는 HTTP 훅이 실패했을 때(시작 불가, 타임아웃, 예상하지 못한 종료 코드) 동작을 어떻게 처리할지 지정합니다: `"continue"`(기본값) 또는 `"block"`(v2.1.295+) | `"block"` |
+| `onFailure` | command, HTTP 또는 `mcp_tool` 훅이 실패했을 때(시작 불가, 타임아웃, 예상하지 못한 종료 코드) 동작을 어떻게 처리할지 지정합니다: `"continue"`(기본값) 또는 `"block"`(v2.1.295+; `mcp_tool` 훅에서는 v2.1.328+) | `"block"` |
 
 > **참고**: 일부 이벤트는 기본 타임아웃을 낮춥니다. `UserPromptSubmit`은 `command`, `http`, `mcp_tool`의 기본값을 30초로, `MessageDisplay`는 10초로 낮춥니다. `SessionEnd` 훅은 1.5초 예산을 공유하며, 설정에서 훅별 `timeout`을 더 길게 지정하면 Claude Code가 그에 맞춰 예산을 최대 60초까지 늘립니다. `claude -p` 및 Agent SDK 세션에서는 훅이 오래 실행되는 동안 Claude Code가 30초마다 진행 상황 하트비트를 보내므로(v2.1.323), Claude Desktop 같은 호스트가 이 버전을 포함하게 되면 턴을 멈춘 것으로 보고 종료하지 않습니다.
 
@@ -166,7 +166,7 @@ Claude Code는 다섯 가지 훅 유형을 지원합니다.
 
 > v2.1.63에서 추가되었습니다.
 
-명령어 훅과 같은 JSON 입력을 받는 원격 웹훅 엔드포인트입니다. HTTP 훅은 URL로 JSON을 POST하고 JSON 응답을 받습니다. 샌드박스가 활성화되어 있으면 HTTP 훅은 샌드박스를 거쳐 라우팅됩니다. 보안을 위해 헤더 값에 환경 변수를 보간하려면 명시적인 `allowedEnvVars` 목록이 필요합니다.
+명령어 훅과 같은 JSON 입력을 받는 원격 웹훅 엔드포인트입니다. HTTP 훅은 URL로 JSON을 POST하고 JSON 응답을 받습니다. 샌드박스가 활성화되어 있으면 HTTP 훅은 샌드박스를 거쳐 라우팅됩니다. Bash 샌드박스가 켜져 있으면 각 훅 URL의 호스트를 `sandbox.network.allowedDomains`에 추가하십시오. v2.1.339에서 샌드박스가 켜진 상태로 회사 프록시 뒤에서 HTTP 훅을 보내는 방식이 바뀌었으며, 그 환경에서도 HTTP 훅에 이 항목이 필요합니다(changelog). 보안을 위해 헤더 값에 환경 변수를 보간하려면 명시적인 `allowedEnvVars` 목록이 필요합니다.
 
 ```json
 {
@@ -200,7 +200,7 @@ Claude Code는 다섯 가지 훅 유형을 지원합니다.
 }
 ```
 
-LLM이 프롬프트를 평가하고 구조화된 결정을 반환합니다(자세한 내용은 [프롬프트 기반 훅](#프롬프트-기반-훅) 참고).
+LLM이 프롬프트를 평가하고 구조화된 결정을 반환합니다(자세한 내용은 [프롬프트 기반 훅](#프롬프트-기반-훅) 참고). 선택 사항인 `model` 필드로 프롬프트를 평가할 모델을 지정할 수 있으며, 지정하지 않으면 Claude Code가 백그라운드 기능에 사용하는 모델을 사용합니다. v2.1.330부터는 이 필드에 `haiku`나 `sonnet` 같은 별칭도 사용할 수 있습니다(changelog).
 
 ### MCP 도구 훅
 
@@ -252,7 +252,7 @@ LLM이 프롬프트를 평가하고 구조화된 결정을 반환합니다(자�
 
 ## 훅 이벤트
 
-Claude Code는 **33가지 훅 이벤트**를 지원합니다.
+Claude Code는 **35가지 훅 이벤트**를 지원합니다.
 
 | 이벤트 | 실행 시점 | 매처 입력 | 차단 가능 | 일반적인 용도 |
 |-------|---------------|---------------|-----------|------------|
@@ -261,6 +261,7 @@ Claude Code는 **33가지 훅 이벤트**를 지원합니다.
 | **InstructionsLoaded** | CLAUDE.md 또는 규칙 파일이 로드된 후 | 로드 이유(`session_start`/`nested_traversal`/`path_glob_match`/`include`/`compact`) | 아니요 | 감사/관측성 로깅 |
 | **UserPromptSubmit** | 사용자가 프롬프트를 제출할 때 | (없음) | 예 | 프롬프트 검증 |
 | **UserPromptExpansion** | 사용자가 입력한 슬래시 명령어나 MCP 프롬프트가 프롬프트로 확장될 때 | 명령어 이름 | 예 | 확장된 프롬프트 변환 또는 검사 |
+| **PreSkillShellCommand** | 스킬이나 명령어가 로드될 때 주입된 셸 명령이 실행되기 전(v2.1.332) | 이를 실행하는 도구(`Bash`/`PowerShell`) | 예(차단만) | 스킬의 인라인 셸 명령 기록 또는 차단 |
 | **PreToolUse** | 도구 실행 전 | 도구 이름 | 예(allow/deny/ask/defer) | 입력 검증, 수정 |
 | **PermissionRequest** | 권한 대화상자가 표시될 때 | 도구 이름 | 예 | 자동 승인/거부 |
 | **PermissionDenied** | auto 모드가 도구 호출을 거부할 때 | 도구 이름 | 아니요 | 로깅, 분석, 정책 적용 |
@@ -273,6 +274,7 @@ Claude Code는 **33가지 훅 이벤트**를 지원합니다.
 | **SubagentStop** | 서브에이전트가 끝날 때 | 에이전트 유형 이름 | 예 | 서브에이전트 검증 |
 | **Stop** | Claude가 응답을 마칠 때 | (없음) | 예 | 작업 완료 확인 |
 | **StopFailure** | API 오류로 턴이 끝날 때 | 오류 유형(`rate_limit`, `overloaded`, `server_error`, …) | 아니요 | 오류 복구, 로깅 |
+| **Interrupt** | `Esc` 같은 인터럽트로 주 대화의 턴이 끝날 때(v2.1.335) | 인터럽트 출처(`user`/`session`/`system`) | 아니요 | 인터럽트된 턴 이후 기록 또는 정리 |
 | **TeammateIdle** | 에이전트 팀의 팀원이 유휴 상태일 때 | (없음) | 예 | 팀원 조율 |
 | **TaskCompleted** | 작업이 완료로 표시될 때 | (없음) | 예 | 작업 후 동작 |
 | **TaskCreated** | TaskCreate로 작업이 생성될 때 | (없음) | 예 | 작업 추적, 로깅 |
@@ -291,6 +293,8 @@ Claude Code는 **33가지 훅 이벤트**를 지원합니다.
 | **SessionEnd** | 세션이 종료될 때 | 종료 이유(`clear`/`resume`/`logout`/`prompt_input_exit`/`other`) | 아니요 | 정리, 최종 로깅 |
 
 `PreModelSwitch`와 `PostModelSwitch`는 v2.1.251 이상이 필요합니다. 두 이벤트 모두 `from_model`과 `to_model`을 받으며, 매처는 `to_model`에서 도출한 정식 이름(예: `claude-opus-5`, `.*opus.*`)을 기준으로 평가됩니다. 이 이벤트들의 `command`, `http`, `mcp_tool` 기본 타임아웃은 30초로 낮아집니다.
+
+`PreSkillShellCommand`(v2.1.332 이상)는 스킬이나 명령어가 로드될 때 실행하는 각 [주입된 셸 명령](https://code.claude.com/docs/en/skills#inject-dynamic-context) 전에 실행되며, 이런 명령에는 `PreToolUse`가 실행되지 않습니다. 이 훅은 차단만 할 수 있습니다. 종료 코드 2 또는 `permissionDecision: "deny"`는 해당 명령을 건너뛰고, 스킬은 그 출력 없이 로드됩니다. 이전 버전은 이 훅을 호출하지 않고 주입된 명령을 실행하며, v2.1.331 이하에서는 설정 파일에 이 훅이 지정되어 있으면 시작할 때 경고 대화상자가 열립니다. `Interrupt`(v2.1.335 이상)는 인터럽트로 주 대화의 턴이 끝날 때 실행되며, 입력에는 `source`(`user`, `session`, `system` 중 하나이며 매처가 이 값으로 필터링함)와 `reason`(`stop`, `permission_denied`, `rewind`, `other` 중 하나)이 포함됩니다. Claude Code는 `terminalSequence`를 제외하고 이 훅의 출력과 종료 코드를 무시하며, Claude Code가 종료되는 중이거나 `Ctrl+Enter`로 대기 중인 메시지를 보낼 때는 이 훅이 실행되지 않습니다.
 
 > **`TaskCreated`와 `TaskCompleted`는 todo 도구가 활성화되어 있어야 합니다(v2.1.233).** 이 두
 > 이벤트는 todo/작업 추적 도구(`TaskCreate`/`Get`/`Update`/`List`,
@@ -328,7 +332,7 @@ Claude가 도구 매개변수를 만든 뒤, 처리하기 전에 실행됩니다
 
 **출력 제어:**
 - `permissionDecision`: `"allow"`, `"deny"`, `"ask"`, `"defer"`
-  - `"allow"`는 권한 프롬프트를 건너뜁니다(사용자 상호 작용이 필요한 도구와 조직에서 `ask`로 설정한 커넥터 도구는 제외)
+  - `"allow"`는 권한 프롬프트를 건너뜁니다(사용자 상호 작용이 필요한 도구와 조직에서 `ask`로 설정한 커넥터 도구는 제외). v2.1.345부터 자동 모드는 스킬, 명령어 또는 서브에이전트에 있는 `PreToolUse` 또는 `PermissionRequest` 훅의 `"allow"`를 무시합니다. 이런 훅도 호출을 거부할 수는 있으며, `updatedInput`이 포함된 `"allow"`는 `AskUserQuestion`과 `ExitPlanMode`에서 계속 작동합니다. 신뢰하는 훅에 대해 이 제한을 해제하려면 해당 훅을 설정 파일로 옮기십시오([자동 모드에서의 훅 승인](https://code.claude.com/docs/en/permissions#hook-approvals-in-auto-mode))
   - `"deny"`는 도구 호출을 막습니다
   - `"ask"`는 사용자에게 확인을 요청하며, 프롬프트에 훅이 속한 플러그인이나 스킬의 이름이 표시됩니다(v2.1.301)
   - `"defer"`는 나중에 도구를 재개할 수 있도록 턴을 종료하며, `-p`를 사용한 비대화형 모드에서만 동작합니다(대화형 세션에서는 경고를 기록하고 무시합니다). 결과에는 `stop_reason: "tool_deferred"`가 포함됩니다. 이 값에서는 `permissionDecisionReason`, `updatedInput`, `additionalContext`가 모두 무시됩니다
@@ -426,6 +430,8 @@ Claude가 도구 매개변수를 만든 뒤, 처리하기 전에 실행됩니다
 Claude가 응답을 마칠 때(Stop) 또는 서브에이전트가 완료될 때(SubagentStop) 실행됩니다. 작업 완료 여부를 지능적으로 확인하기 위한 프롬프트 기반 평가를 지원합니다.
 
 **추가 입력 필드:** `Stop`과 `SubagentStop` 훅은 모두 JSON 입력에서 `last_assistant_message` 필드를 받으며, 여기에는 멈추기 전 Claude 또는 서브에이전트의 마지막 메시지가 들어 있습니다. 작업 완료를 평가할 때 유용합니다.
+
+두 훅은 `background_tasks`와 `session_crons` 배열도 받으므로, 훅은 끝난 세션과 백그라운드 작업이나 예약된 작업이 깨워 주기를 기다리는 세션을 구분할 수 있습니다. 각 `background_tasks` 항목에는 `shell`, `subagent`, `monitor`, `workflow`, `MCP task` 같은 `type` 레이블이 있으며, v2.1.329부터 Monitor의 스크립트는 `shell`이 아니라 `monitor`로 표시됩니다(changelog).
 
 **구성:**
 ```json
@@ -743,6 +749,7 @@ hooks:
 | `agent_type` | 에이전트 이름(예: `"Explore"` 또는 `"security-reviewer"`)입니다. 세션이 `--agent`를 사용하거나 훅이 서브에이전트 안에서 실행될 때만 존재합니다 |
 | `worktree` | 에이전트가 git 워크트리에서 실행 중인 경우 해당 워크트리 경로 |
 | `effort.level` | (v2.1.133+) 활성 effort 수준: `low`, `medium`, `high`, `xhigh`, `max` |
+| `model`, `context_window.context_window_size` | (v2.1.345) 도구, 권한, Stop 훅도 이 두 필드를 받습니다 (변경 로그 기준이며, 훅 문서에는 `model`이 `SessionStart` 훅에만 나열되어 있음) |
 
 ### 종료 코드
 
@@ -771,7 +778,7 @@ hooks:
 }
 ```
 
-> **범위(v2.1.121+):** 이제 `hookSpecificOutput.updatedToolOutput`은 MCP 도구뿐 아니라 **모든** 도구에서 적용됩니다. `Bash`, `Edit`, `Read` 등에 대한 `PostToolUse` 훅은 Claude가 보기 전에 도구 출력을 재작성할 수 있으므로, 비밀 정보 마스킹, diff 정규화, 시끄러운 명령어 출력 필터링에 유용합니다. 값은 도구의 출력 형태와 일치해야 합니다. `Bash`는 `stdout`, `stderr`, `interrupted`, `isImage`를 가진 객체를 반환하며, 내장 도구에서 형태가 맞지 않는 값은 무시되고 원래 출력이 사용됩니다. 예시(`Bash` 출력에서 ANSI 색상 코드 제거):
+> **범위(v2.1.121+):** 이제 `hookSpecificOutput.updatedToolOutput`은 MCP 도구뿐 아니라 **모든** 도구에서 적용됩니다. `Bash`, `Edit`, `Read` 등에 대한 `PostToolUse` 훅은 Claude가 보기 전에 도구 출력을 재작성할 수 있으므로, 비밀 정보 마스킹, diff 정규화, 시끄러운 명령어 출력 필터링에 유용합니다. 값은 도구의 출력 형태와 일치해야 합니다. `Bash`는 `stdout`, `stderr`, `interrupted`, `isImage`를 가진 객체를 반환합니다. 내장 도구의 값이 형태와 맞지 않으면, [훅 문서](https://code.claude.com/docs/en/hooks#posttooluse-decision-control)에 따르면 Claude가 대체 값 대신 도구가 반환한 원래 출력을 받을 수 있습니다. 변경 로그 v2.1.334는 관리형 `PostToolUse` 훅의 경우 Claude가 그렇다고 알리는 오류를 받는다고 기재합니다. 예시(`Bash` 출력에서 ANSI 색상 코드 제거):
 >
 > ```json
 > {
@@ -787,9 +794,11 @@ hooks:
 > }
 > ```
 
-> **`retry`(PermissionDenied)**: JSON `hookSpecificOutput.retry: true`를 사용하면 거부된 도구 호출을 다시 시도해도 된다고 모델에게 알릴 수 있습니다.
+> **`retry`(PermissionDenied)**: JSON `hookSpecificOutput.retry: true`를 사용하면 거부된 도구 호출을 다시 시도해도 된다고 모델에게 알릴 수 있다고 [훅 문서](https://code.claude.com/docs/en/hooks#permissiondenied-decision-control)는 설명합니다. 변경 로그 v2.1.331은 `retry: true`가 사용자가 그 호출을 요청한 경우에만 거부된 호출을 다시 하도록 Claude에게 알린다고 기재합니다.
 
 > **지원 중단(deprecated)된 `PreToolUse` 결정 형식**: `PreToolUse`에서 최상위 `decision` 및 `reason` 필드는 **지원 중단**되었습니다. 대신 `hookSpecificOutput.permissionDecision`(`allow` / `deny` / `ask` / `defer`)과 `permissionDecisionReason`을 사용하십시오. 결정 간 우선순위는 `deny` > `defer` > `ask` > `allow`입니다. 또한 `suppressOutput`은 허용되지만 **아무 효과가 없습니다**.
+
+> **`"decision": "block"`이 더 많은 경우에 적용됨(v2.1.326)**: changelog에 따르면 훅의 `"decision": "block"`이 이제 더 많은 경우에 적용되므로, 항상 이 값을 출력하는 훅이 호출을 차단하기 시작할 수 있습니다. 실제로 차단하려는 경우에만 출력하십시오. 훅 문서에는 아직 이 변경 사항이 나와 있지 않습니다.
 
 #### `terminalSequence`(v2.1.141)
 
@@ -1675,4 +1684,11 @@ chmod +x ~/.claude/hooks/*.sh
 - https://code.claude.com/docs/en/hooks#limits-on-skill-hooks
 - https://code.claude.com/docs/en/changelog#2-1-309
 - https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash
+- https://code.claude.com/docs/en/hooks#preskillshellcommand
+- https://code.claude.com/docs/en/hooks#interrupt
+- https://code.claude.com/docs/en/changelog
+- https://code.claude.com/docs/en/hooks#http-hook-fields
+- https://code.claude.com/docs/en/changelog#2-1-339
+- https://code.claude.com/docs/en/permissions#hook-approvals-in-auto-mode
+- https://code.claude.com/docs/en/changelog#2-1-345
 **호환 모델**: Claude Fable 5.2, Claude Fable 5.1, Claude Fable 5, Claude Opus 5.5, Claude Opus 5, Claude Sonnet 5.5, Claude Sonnet 5, Claude Sonnet 4.6, Claude Opus 4.8, Claude Haiku 5.5, Claude Haiku 4.5
